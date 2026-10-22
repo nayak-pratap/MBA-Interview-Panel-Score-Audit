@@ -6,6 +6,12 @@ Runs entirely in the browser. Open `index.html`. Nothing is sent or saved. No bu
 
 ## What you get
 
+- **A plain verdict:** Looks steady, Check before you decide, or Do not rely on these scores alone, with the reason.
+- **A before-and-after chart:** raw order on the left, adjusted order on the right. Lines that cross show who swapped places (up to 30 candidates).
+- **What to do next:** plain actions, such as which candidates need a second interviewer.
+- **Print summary:** a clean printout for a hiring meeting.
+- **Easy entry:** paste from Excel, add scores one at a time, or download a blank score sheet.
+
 - **Shortlist effect:** how many shortlist places change when scores are adjusted for how generous each interviewer is, with the chance each candidate is really in the top N.
 - **Adjusted scores** with a likely range, and which candidates are too close to tell apart.
 - **Interviewer generosity** with likely ranges, and a summary of how far apart they are.
@@ -30,7 +36,7 @@ Score = candidate + interviewer + noise, interviewer effects constrained to sum 
 ## Verification
 
     npm install
-    npm test        # 52 tests
+    npm test        # 66 tests
     npm run reference
 
 - Engine compared with statsmodels (240 random designs), special functions with scipy.

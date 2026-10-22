@@ -721,7 +721,87 @@
     }
 
     out.headline = headline(out);
+    out.verdict = verdict(out);
+    out.nextSteps = nextSteps(out);
     return out;
+  }
+
+
+  /* ---------- verdict and next steps ---------- */
+
+  // level: 'steady' (same result either way), 'check' (some places change), 'risky' (half or more change), 'none' (cannot say).
+  function verdict(out) {
+    var v = { level: 'none', title: 'Cannot say yet', text: '' };
+    if (!out.linked) { v.text = 'The groups of interviewers share no candidates, so their scores cannot be compared.'; return v; }
+    var sel = out.selection, b = out.barView;
+    var thin = out.df < 5 || out.s === null;
+    if (sel && sel.adjIn) {
+      var fragile = (out.fragility || []).some(function (f) { return f.available && f.sameShortlist === false; });
+      if (sel.changed === 0 && !fragile) {
+        v.level = 'steady'; v.title = 'Looks steady';
+        v.text = 'The same people make the shortlist whether or not the scores are adjusted.' + (thin ? ' The data is thin, so this is only a weak sign.' : '');
+      } else if (sel.changed === 0) {
+        v.level = 'check'; v.title = 'Check before you decide';
+        v.text = 'The shortlist stays the same, but it changes if one interviewer is left out.';
+      } else {
+        var half = sel.changed * 2 >= sel.rawIn.length;
+        v.level = half ? 'risky' : 'check';
+        v.title = half ? 'Do not rely on these scores alone' : 'Check before you decide';
+        v.text = 'Which interviewer a candidate got changed ' + sel.changed + ' of ' + sel.rawIn.length + ' shortlist places' + (half ? ', which is half or more of them.' : '.');
+      }
+      return v;
+    }
+    if (b) {
+      var moved = b.lose.length + b.gain.length;
+      var union = b.rawPass.concat(b.gain).length;
+      if (moved === 0) {
+        v.level = 'steady'; v.title = 'Looks steady';
+        v.text = 'The same people pass the pass mark whether or not the scores are adjusted.' + (thin ? ' The data is thin, so this is only a weak sign.' : '');
+      } else {
+        var h2 = union > 0 && moved * 2 >= union;
+        v.level = h2 ? 'risky' : 'check';
+        v.title = h2 ? 'Do not rely on these scores alone' : 'Check before you decide';
+        v.text = 'Which interviewer a candidate got changes who passes the pass mark for ' + moved + (moved === 1 ? ' person.' : ' people.');
+      }
+      return v;
+    }
+    v.text = 'Enter a shortlist size or a pass mark to see whether the interviewers changed the result.';
+    return v;
+  }
+
+  function orList(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1]; }
+
+  function nextSteps(out) {
+    var steps = [];
+    if (!out.linked) {
+      steps.push('Make sure some candidates are interviewed by more than one group, so the scores can be compared.');
+      steps.push('Use this as a second opinion. The panel makes the decision.');
+      return steps;
+    }
+    var v = out.verdict, sel = out.selection, b = out.barView;
+    var swapped = [];
+    if (sel && sel.adjIn) swapped = sel.out.concat(sel.in);
+    else if (b) swapped = b.lose.concat(b.gain);
+    if (v.level !== 'steady' && swapped.length) {
+      var names = swapped.slice(0, 5).map(function (c) { return out.candidates[c]; }).join(', ') + (swapped.length > 5 ? ' and others' : '');
+      steps.push('Before you decide, ask a second interviewer to meet ' + names + '. Their places depend on who interviewed them.');
+    }
+    var frag = (out.fragility || []).filter(function (f) { return f.available && f.sameShortlist === false; });
+    if (frag.length) {
+      steps.push('The shortlist changes if ' + orList(frag.slice(0, 3).map(function (f) { return f.dropped; })) + (frag.length === 1 ? ' is' : ' are') + ' left out. Look again at the scores ' + (frag.length === 1 ? 'that person' : 'those people') + ' gave.');
+    }
+    if (out.leniency && out.nr > 1) {
+      var odd = out.leniency.filter(function (l) { return l.lo !== null && (l.lo > 0 || l.hi < 0); });
+      if (odd.length) {
+        steps.push('Tell the panel how generous each person has been (' + odd.slice(0, 4).map(function (l) { return l.name + ' ' + (l.effect >= 0 ? '+' : '−') + Math.abs(l.effect).toFixed(1); }).join(', ') + ') and agree, before the next round, what a 7 or an 8 means.');
+      }
+    }
+    if (out.df < 5 || out.s === null) {
+      steps.push('Collect more scores. Aim for at least two interviewers per candidate, with interviewers sharing some candidates.');
+    }
+    steps.push('Next round, rotate who interviews whom, so no interviewer only meets the strongest or the weakest candidates.');
+    steps.push('Use this as a second opinion. The panel makes the decision.');
+    return steps;
   }
 
   /* ---------- plain-language headline ---------- */

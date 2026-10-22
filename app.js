@@ -19,6 +19,7 @@
     Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
     return n;
   }
+  function svgText(attrs, text) { var n = svgEl('text', attrs); n.textContent = text; return n; }
   // Numbers shown to the reader use a real minus sign and never show "-0.00".
   function num(x, d) {
     if (x === null || x === undefined || isNaN(x)) return '—';
@@ -334,16 +335,18 @@
     $('err-summary').hidden = true;
     $('empty').hidden = true;
     $('out').hidden = false;
+    $('print-meta').textContent = 'Interview Panel Score Audit, ' + new Date().toISOString().slice(0, 10) + '. A person makes the decision. This is a second opinion on the scores, not a selection.';
 
     var r = PSA.analyse(parsed.rows, { N: N, bar: rbar.ok ? rbar.v : null, has: parsed.has });
     if (!r.ok) return;
     last.result = r;
+    fillLists(parsed.rows);
 
     var hl = r.headline;
     $('bar-verdict').textContent = hl.short;
     $('bar-value').textContent = hl.value;
     $('hero-main').textContent = hl.value;
-    $('hero-cap').textContent = (r.selection && r.selection.adjIn) ? 'raw shortlist places change hands' : '';
+    $('hero-cap').textContent = (r.selection && r.selection.adjIn) ? 'shortlist places change' : '';
     var hlines = $('hlines');
     hlines.textContent = '';
     hl.lines.forEach(function (l) { hlines.appendChild(el('li', '', l)); });
@@ -361,10 +364,125 @@
       design.appendChild(li);
     });
 
+    renderVerdict(r);
+    renderMovement(r);
+    renderNext(r);
     renderCandidates(r);
     renderInterviewers(r);
     renderFragility(r);
     renderRounds(r);
+  }
+
+
+  /* ---------- verdict, movement chart, next steps ---------- */
+
+  var GLYPH = { steady: '✓', check: '!', risky: '✕', none: '?' };
+
+  function renderVerdict(r) {
+    var v = r.verdict;
+    $('vbox').setAttribute('data-level', v.level);
+    $('v-glyph').textContent = GLYPH[v.level] || '?';
+    $('v-title').textContent = v.title;
+    $('v-text').textContent = v.text;
+  }
+
+  function renderNext(r) {
+    var ul = $('next');
+    ul.textContent = '';
+    r.nextSteps.forEach(function (t) { ul.appendChild(el('li', '', t)); });
+  }
+
+  // 'in' = comes onto the shortlist or passes only when adjusted, 'out' = drops off, null = no change or not asked
+  function moveOf(r, c) {
+    var sel = r.selection, b = r.barView;
+    if (sel && sel.adjIn) {
+      if (sel.in.indexOf(c) !== -1) return 'in';
+      if (sel.out.indexOf(c) !== -1) return 'out';
+      return null;
+    }
+    if (b) {
+      if (b.gain.indexOf(c) !== -1) return 'in';
+      if (b.lose.indexOf(c) !== -1) return 'out';
+    }
+    return null;
+  }
+
+  function renderMovement(r) {
+    var sec = $('move-sec');
+    var show = !!r.adjusted && r.nc >= 2 && r.nc <= 30;
+    sec.hidden = !show;
+    var host = $('chart0');
+    host.textContent = '';
+    $('move-legend').textContent = '';
+    $('move-note').textContent = '';
+    if (!show) { if (r.adjusted && r.nc > 30) { sec.hidden = false; $('move-note').textContent = 'The chart is shown for up to 30 candidates. The table below lists everyone.'; $('move-sum').textContent = ''; } return; }
+
+    var ord = function (key) {
+      return r.candidates.map(function (_, c) { return c; }).sort(function (a, b) { return key[b] - key[a] || a - b; });
+    };
+    var left = ord(r.raw), right = ord(r.adjusted);
+    var n = r.nc, rowH = r.nc > 15 ? 22 : 30, top = 34, W = 360, xl = 128, xr = 232, pad = 8;
+    var H = top + n * rowH + 8;
+    var y = function (i) { return top + i * rowH + rowH / 2; };
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-labelledby': 'move-sum' });
+    svg.appendChild(svgText({ x: xl - 6, y: 16, 'text-anchor': 'end', 'class': 'col' }, 'Raw order'));
+    svg.appendChild(svgText({ x: xr + 6, y: 16, 'text-anchor': 'start', 'class': 'col' }, 'Adjusted order'));
+
+    var posL = {}, posR = {};
+    left.forEach(function (c, i) { posL[c] = i; });
+    right.forEach(function (c, i) { posR[c] = i; });
+
+    // shortlist cut-off
+    if (r.N && r.N < n) {
+      var yc = top + r.N * rowH;
+      svg.appendChild(svgEl('line', { x1: pad, x2: W - pad, y1: yc, y2: yc, stroke: 'var(--ink2)', 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
+    }
+
+    var drawLine = function (c, cls) {
+      var mv = moveOf(r, c);
+      var colour = mv === 'in' ? 'var(--series)' : mv === 'out' ? 'var(--warn)' : 'var(--base)';
+      var wide = mv ? 3 : 1.5;
+      if ((mv ? 'x' : 'y') !== cls) return;
+      svg.appendChild(svgEl('line', { x1: xl, x2: xr, y1: y(posL[c]), y2: y(posR[c]), stroke: colour, 'stroke-width': wide, 'stroke-linecap': 'round' }));
+      svg.appendChild(svgEl('circle', { cx: xl, cy: y(posL[c]), r: mv ? 4.5 : 3, fill: colour }));
+      svg.appendChild(svgEl('circle', { cx: xr, cy: y(posR[c]), r: mv ? 4.5 : 3, fill: colour }));
+    };
+    r.candidates.forEach(function (_, c) { drawLine(c, 'y'); });   // unchanged first, so the moved lines sit on top
+    r.candidates.forEach(function (_, c) { drawLine(c, 'x'); });
+
+    left.forEach(function (c, i) {
+      var mv = moveOf(r, c);
+      svg.appendChild(svgText({ x: xl - 10, y: y(i) + 4, 'text-anchor': 'end', 'class': mv === 'out' ? 'out-t' : '' }, (i + 1) + '  ' + shorten(r.candidates[c], 11)));
+    });
+    right.forEach(function (c, i) {
+      var mv = moveOf(r, c);
+      svg.appendChild(svgText({ x: xr + 10, y: y(i) + 4, 'text-anchor': 'start', 'class': mv === 'in' ? 'in-t' : mv === 'out' ? 'out-t' : '' }, shorten(r.candidates[c], 11) + '  ' + (i + 1) + (mv === 'in' ? ' ▲' : mv === 'out' ? ' ▼' : '')));
+    });
+    host.appendChild(svg);
+
+    var any = r.candidates.some(function (_, c) { return moveOf(r, c); });
+    var lg = $('move-legend');
+    if (any) {
+      lg.appendChild(el('span', 'k-in', '▲ moves onto the ' + (r.selection && r.selection.adjIn ? 'shortlist' : 'passing side')));
+      lg.appendChild(el('span', 'k-out', '▼ drops off the ' + (r.selection && r.selection.adjIn ? 'shortlist' : 'passing side')));
+    }
+    if (r.N && r.N < n) lg.appendChild(el('span', '', 'Dashed line: shortlist cut-off'));
+    lg.hidden = !lg.childNodes.length;
+
+    if (r.selection && r.selection.rawTie) $('move-note').textContent = 'Some raw averages are tied at the cut-off, so the raw shortlist has more than ' + r.N + ' people. Everyone tied counts as on the raw shortlist.';
+    var moved = r.candidates.filter(function (_, c) { return posL[c] !== posR[c]; }).length;
+    $('move-sum').textContent = moved === 0
+      ? 'No candidate changes place when the scores are adjusted.'
+      : moved + ' of ' + n + ' candidates change place when the scores are adjusted. The table below lists each rank, raw then adjusted.';
+  }
+
+  function fillLists(rows) {
+    var seenC = {}, seenI = {}, dc = $('dl-c'), di = $('dl-i');
+    dc.textContent = ''; di.textContent = '';
+    rows.forEach(function (x) {
+      if (!seenC[x.c]) { seenC[x.c] = 1; var o = document.createElement('option'); o.value = x.c; dc.appendChild(o); }
+      if (!seenI[x.i]) { seenI[x.i] = 1; var p = document.createElement('option'); p.value = x.i; di.appendChild(p); }
+    });
   }
 
   function statusOf(r, c) {
@@ -515,6 +633,50 @@
     $('data').value = '';
     render();
     $('data').focus();
+  });
+
+
+  /* ---------- add one score, blank sheet, print ---------- */
+
+  $('add').addEventListener('click', function () {
+    var c = $('addc').value.trim(), i = $('addi').value.trim(), sc = $('adds').value.trim();
+    var bad = /[\t\r\n"]/;
+    var msg = '';
+    if (!c) msg = 'Enter a candidate, for example C01.';
+    else if (!i) msg = 'Enter an interviewer, for example I01.';
+    else if (bad.test(c) || bad.test(i)) msg = 'Leave out quote marks and tabs in names.';
+    else if (sc.indexOf(',') !== -1) msg = 'Use a dot for decimals, for example 7.5 and not 7,5.';
+    else if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(sc)) msg = 'Enter the score as a number, for example 7.';
+    $('add-err').textContent = msg;
+    ['addc', 'addi', 'adds'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
+    if (msg) { $(!c ? 'addc' : !i ? 'addi' : 'adds').setAttribute('aria-invalid', 'true'); return; }
+    var t = $('data').value;
+    if (t.trim() === '') t = 'candidate\tinterviewer\tscore\n';
+    else if (!/\n$/.test(t)) t += '\n';
+    $('data').value = t + c + '\t' + i + '\t' + sc + '\n';
+    $('adds').value = '';
+    render();
+    $('addc').focus();
+  });
+  ['addc', 'addi', 'adds'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('add').click(); } });
+  });
+
+  $('sheet').addEventListener('click', function () {
+    var t = 'candidate,interviewer,score\n';
+    try {
+      var blob = new Blob([t], { type: 'text/csv' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = 'blank-score-sheet.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (e) { /* nothing to do: the headings are shown in the hint */ }
+  });
+
+  $('print').addEventListener('click', function () {
+    if (!last.result) { note('Fix the data first.'); return; }
+    window.print();
   });
 
   /* ---------- copy and download ---------- */
