@@ -337,7 +337,9 @@ button.link { background: none; border: 0; padding: 0 2px; min-height: 44px; col
 
 /* ---- why it matters ---- */
 .why { max-width: 1120px; margin: 0 auto; padding: 8px 16px 24px; }
-.why p { max-width: 62ch; color: var(--ink2); border-left: 3px solid var(--base); padding-left: 14px; }
+.why h2 { margin-bottom: 8px; }
+.why p { max-width: 62ch; color: var(--ink2); margin-top: 8px; }
+.why .why-end { border-left: 3px solid var(--base); padding-left: 14px; margin-top: 16px; }
 
 .print-only { display: none; }
 
