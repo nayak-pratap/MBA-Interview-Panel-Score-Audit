@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/34139797/README.md)
 # Panel Score Audit
 
 An interview score depends partly on who did the interviewing. Paste your panel scores and see how much, and whether it changes who makes the shortlist.
