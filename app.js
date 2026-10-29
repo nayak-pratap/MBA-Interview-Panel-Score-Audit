@@ -381,6 +381,7 @@
   function renderVerdict(r) {
     var v = r.verdict;
     $('vbox').setAttribute('data-level', v.level);
+    $('hero').setAttribute('data-level', v.level);
     $('v-glyph').textContent = GLYPH[v.level] || '?';
     $('v-title').textContent = v.title;
     $('v-text').textContent = v.text;

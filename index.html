@@ -9,21 +9,37 @@
 </head>
 <body>
 
-<header class="head">
-  <div class="head-text">
-    <h1>Interview Panel Score Audit</h1>
-    <p class="hook">Did your panel pick the best candidates, or the luckiest ones?</p>
-    <p class="lede">Some interviewers give high scores and some give low ones. So a candidate's score depends partly on who interviewed them. Enter your scores to see whether that changed your shortlist. It takes a minute, needs no sign-up, and works with as few as two interviewers.</p>
+<header class="masthead">
+  <div class="mast-in">
+    <div class="mast-text">
+      <p class="brand">Interview Panel Score Audit</p>
+      <h1 class="hook">Did your panel pick the best candidates, or the luckiest ones?</h1>
+      <p class="lede">Some interviewers give high scores and some give low ones. So a candidate's score depends partly on who interviewed them. Enter your scores to see whether that changed your shortlist. It takes a minute, needs no sign-up, and works with as few as two interviewers.</p>
+    </div>
+    <svg class="gauge" viewBox="0 0 260 150" aria-hidden="true" focusable="false">
+      <path d="M 20 130 A 110 110 0 0 1 240 130" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="12" stroke-linecap="round"/>
+      <g stroke="currentColor" stroke-opacity=".5" stroke-width="2" stroke-linecap="round">
+        <line x1="130" y1="12" x2="130" y2="22"/><line x1="57" y1="42" x2="64" y2="49"/><line x1="203" y1="42" x2="196" y2="49"/>
+        <line x1="30" y1="95" x2="40" y2="98"/><line x1="230" y1="95" x2="220" y2="98"/>
+      </g>
+      <line x1="130" y1="130" x2="83" y2="42" stroke="#ffffff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round"/>
+      <line x1="130" y1="130" x2="144" y2="31" stroke="#5aa2ff" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="130" cy="130" r="9" fill="#5aa2ff"/><circle cx="130" cy="130" r="3.5" fill="#12263a"/>
+      <text x="62" y="30" fill="currentColor" fill-opacity=".8" font-size="12" font-family="system-ui, sans-serif" text-anchor="middle">Raw</text>
+      <text x="176" y="24" fill="#8cbfff" font-size="12" font-weight="700" font-family="system-ui, sans-serif" text-anchor="start">Adjusted</text>
+    </svg>
+    <button type="button" id="theme" class="ghost theme" aria-label="Colour theme: automatic. Press to change.">Theme: auto</button>
   </div>
-  <button type="button" id="theme" class="ghost" aria-label="Colour theme: automatic. Press to change.">Theme: auto</button>
 </header>
 
 <div class="bar" id="bar" role="status" aria-live="polite">
+ <div class="bar-in">
   <div class="bar-text">
     <span class="bar-label">Shortlist places that change</span>
     <span class="bar-verdict" id="bar-verdict">Paste your scores</span>
   </div>
   <div class="bar-value" id="bar-value">&nbsp;</div>
+ </div>
 </div>
 
 <div class="layout">
@@ -40,13 +56,13 @@
     <div class="field" style="margin-top:0">
       <label for="data">One row for each interviewer's score of a candidate</label>
       <textarea id="data" spellcheck="false" aria-describedby="data-hint data-errs" placeholder="candidate	interviewer	score&#10;C01	A	7&#10;C01	B	6"></textarea>
-      <p class="hint" id="data-hint">Paste from a spreadsheet. The first row names the columns: candidate, interviewer, score. You can also add: loop (a group of interviewers who saw the same candidates), round (the stage), and screen (a score from before the interviews). Use candidate IDs, not names.</p>
+      <p class="hint" id="data-hint">Paste from a spreadsheet. The first row names the columns: candidate, interviewer, score. You can also add loop, round and screen (see Method and limits).</p>
       <p class="privacy">Your data stays in this tab. Nothing is sent or saved. Use candidate numbers, not names.</p>
       <ul class="row-errs" id="data-errs" role="alert"></ul>
     </div>
 
     <details class="adder" id="adder">
-      <summary>No spreadsheet? Add scores one at a time</summary>
+      <summary>No spreadsheet? Add scores by hand</summary>
       <div class="adder-body">
         <div class="field">
           <label for="addc">Candidate</label>
@@ -64,23 +80,25 @@
         <p class="err" id="add-err" role="alert"></p>
         <div class="btns"><button type="button" id="add" class="solid">Add score</button></div>
         <p class="hint">Each press adds one line to the box above. Keep the same candidate and change the interviewer, or the other way round.</p>
+        <p class="hint sheet-line">Starting from scratch? <button type="button" id="sheet" class="link">Download a blank score sheet</button> and fill it in after your interviews. Paste it back here when it is done.</p>
       </div>
     </details>
-    <p class="hint sheet-line">Starting from scratch? <button type="button" id="sheet" class="link">Download a blank score sheet</button> and fill it in after your interviews. Paste it back here when it is done.</p>
 
     <fieldset class="group">
       <legend>What you want to check</legend>
-      <div class="field">
+      <div class="pair">
+        <div class="field">
         <label for="n">Shortlist size</label>
         <input id="n" inputmode="numeric" aria-describedby="n-hint n-err">
-        <p class="hint" id="n-hint">How many candidates go forward. Leave blank to skip.</p>
+        <p class="hint" id="n-hint">How many go forward. Blank to skip.</p>
         <p class="err" id="n-err"></p>
       </div>
       <div class="field">
         <label for="hbar">Pass mark</label>
         <input id="hbar" inputmode="decimal" aria-describedby="hbar-hint hbar-err">
-        <p class="hint" id="hbar-hint">The score a candidate must reach to pass. Leave blank to skip.</p>
+        <p class="hint" id="hbar-hint">Score needed to pass. Blank to skip.</p>
         <p class="err" id="hbar-err"></p>
+      </div>
       </div>
       <div class="pair">
         <div class="field">
@@ -104,7 +122,7 @@
     <div id="out" hidden>
       <div class="err-summary" id="err-summary" role="alert" hidden></div>
 
-      <section class="hero" aria-labelledby="hero-h">
+      <section class="hero" id="hero" data-level="none" aria-labelledby="hero-h">
         <h2 id="hero-h">Does the choice of interviewer change the shortlist?</h2>
         <div class="vbox" id="vbox" data-level="none">
           <span class="v-glyph" id="v-glyph" aria-hidden="true">?</span>
@@ -184,36 +202,40 @@
         <span class="copy-note" id="copy-note" role="status" aria-live="polite"></span>
       </div>
     </div>
+  <aside class="why" aria-labelledby="why-h">
+    <h2 id="why-h">Why the same candidate can score 6 or 8</h2>
+    <p>Picture two interviewers who hear the same good answer. One gives it an 8. The other gives it a 6. Neither is wrong. They just read high or low, like two rulers that are slightly different.</p>
+    <p>Now picture a hiring round where one candidate happens to meet the generous interviewer and another meets the strict one. The first looks stronger, and the only reason is who they drew.</p>
+    <p>In the example above, I01 gives about 1 point more than average and I02 about 1.3 points less. C02 was never seen by the strict interviewer and scored 8.00. C03 was, and scored 7.00. After allowing for that, C03 comes out slightly ahead: 7.50 against 7.33.</p>
+    <p>The tool works this out by comparing interviewers on the candidates they share. It then removes each interviewer's habit from the scores. It cannot tell you who is right, only who reads high or low. And it works only if candidates were handed to interviewers fairly.</p>
+    <p class="why-end">You would not trust a measuring gauge until you had checked it. An interviewer is also a measuring instrument. Before you trust the scores, check whether the instrument reads high or low.</p>
+  </aside>
+
+  <footer class="foot">
+    <details>
+      <summary>Method and limits</summary>
+      <ul>
+        <li>The adjusted score starts from this idea: a score is the candidate's own strength, plus how generous the interviewer is, plus some random variation. The adjusted score is what each candidate would get from an average interviewer. It works only when interviewers share candidates. The data check tests this.</li>
+        <li>The likely range is where the true score probably lies (95% confidence). With few scores the ranges are wide, and that is correct.</li>
+        <li>Two candidates are "too close to tell apart" when the gap between them could easily be chance (it is not significant at the 5% level).</li>
+        <li>The percentages come from re-running the calculation 20,000 times with the uncertainty included (fewer times for very long lists). A fixed starting number means the same data always gives the same percentages.</li>
+        <li>The common-scale view moves each interviewer's (or group's) scores to the same average and spread. It works only if every interviewer saw candidates of similar strength.</li>
+        <li>The adjustment is fair only if candidates were given to interviewers without looking at how strong they are. If one interviewer saw the strongest candidates, they will look generous when they were just lucky.</li>
+        <li>It removes how generous an interviewer is. It does not remove unfairness towards a group of people. An interviewer's effect also includes what they were asked to look for.</li>
+        <li>Optional columns: <strong>loop</strong> is a group of interviewers who saw the same candidates, <strong>round</strong> is the stage, and <strong>screen</strong> is a score from before the interviews, used to check how candidates were assigned.</li>
+      <li>Scores are treated as equal steps, and each interviewer scores each candidate once. If you have several criteria, average them first. Check one role at a time.</li>
+        <li>Candidate scores are personal data. Use this on your own organisation's device and follow its policy. Check your local rules and your employer's policy before using it in a real hiring process.</li>
+        <li>The examples are made up. This is for learning and reference. A person makes the decision. This tool does not choose or reject anyone.</li>
+      </ul>
+    </details>
+  </footer>
   </main>
 
 </div>
 
-<aside class="why" aria-labelledby="why-h">
-  <h2 id="why-h">Why the same candidate can score 6 or 8</h2>
-  <p>Picture two interviewers who hear the same good answer. One gives it an 8. The other gives it a 6. Neither is wrong. They just read high or low, like two rulers that are slightly different.</p>
-  <p>Now picture a hiring round where one candidate happens to meet the generous interviewer and another meets the strict one. The first looks stronger, and the only reason is who they drew.</p>
-  <p>In the example above, I01 gives about 1 point more than average and I02 about 1.3 points less. C02 was never seen by the strict interviewer and scored 8.00. C03 was, and scored 7.00. After allowing for that, C03 comes out slightly ahead: 7.50 against 7.33.</p>
-  <p>The tool works this out by comparing interviewers on the candidates they share. It then removes each interviewer's habit from the scores. It cannot tell you who is right, only who reads high or low. And it works only if candidates were handed to interviewers fairly.</p>
-  <p class="why-end">You would not trust a measuring gauge until you had checked it. An interviewer is also a measuring instrument. Before you trust the scores, check whether the instrument reads high or low.</p>
-</aside>
 
-<footer class="foot">
-  <details>
-    <summary>Method and limits</summary>
-    <ul>
-      <li>The adjusted score starts from this idea: a score is the candidate's own strength, plus how generous the interviewer is, plus some random variation. The adjusted score is what each candidate would get from an average interviewer. It works only when interviewers share candidates. The data check tests this.</li>
-      <li>The likely range is where the true score probably lies (95% confidence). With few scores the ranges are wide, and that is correct.</li>
-      <li>Two candidates are "too close to tell apart" when the gap between them could easily be chance (it is not significant at the 5% level).</li>
-      <li>The percentages come from re-running the calculation 20,000 times with the uncertainty included (fewer times for very long lists). A fixed starting number means the same data always gives the same percentages.</li>
-      <li>The common-scale view moves each interviewer's (or group's) scores to the same average and spread. It works only if every interviewer saw candidates of similar strength.</li>
-      <li>The adjustment is fair only if candidates were given to interviewers without looking at how strong they are. If one interviewer saw the strongest candidates, they will look generous when they were just lucky.</li>
-      <li>It removes how generous an interviewer is. It does not remove unfairness towards a group of people. An interviewer's effect also includes what they were asked to look for.</li>
-      <li>Scores are treated as equal steps, and each interviewer scores each candidate once. If you have several criteria, average them first. Check one role at a time.</li>
-      <li>Candidate scores are personal data. Use this on your own organisation's device and follow its policy. Check your local rules and your employer's policy before using it in a real hiring process.</li>
-      <li>The examples are made up. This is for learning and reference. A person makes the decision. This tool does not choose or reject anyone.</li>
-    </ul>
-  </details>
-</footer>
+
+
 
 <script src="calc.js"></script>
 <script src="app.js"></script>

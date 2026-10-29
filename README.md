@@ -31,7 +31,7 @@ Use candidate IDs, not names. Limits: 5,000 rows, 1,000 candidates, 60 interview
 
 ## Method
 
-Score = candidate + interviewer + noise, interviewer effects constrained to sum to zero. Adjusted score is what a candidate would get from an average interviewer. Intervals use the t distribution with the degrees of freedom left after fitting; with few scores they are wide. Chances come from 20,000 seeded simulations that include the estimation uncertainty. Full design: `docs/SPEC.md`.
+Score = candidate + interviewer + noise, interviewer effects constrained to sum to zero. Adjusted score is what a candidate would get from an average interviewer. Intervals use the t distribution with the degrees of freedom left after fitting; with few scores they are wide. Chances come from 20,000 seeded simulations that include the estimation uncertainty. Every formula, with a hand-checkable example: `docs/STATISTICS.md`. Full design: `docs/SPEC.md`.
 
 ## Verification
 
