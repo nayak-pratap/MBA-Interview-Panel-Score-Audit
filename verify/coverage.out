@@ -1,3 +1,0 @@
-example     datasets 2000 | 95% interval coverage 0.9522 | gap-test error rate 0.0474 OK
-unbalanced  datasets 2000 | 95% interval coverage 0.9482 | gap-test error rate 0.0492 OK
-thin        datasets 2000 | 95% interval coverage 0.9490 | gap-test error rate 0.0486 OK
