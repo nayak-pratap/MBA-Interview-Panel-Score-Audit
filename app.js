@@ -2,6 +2,21 @@
 (function () {
   'use strict';
 
+  // If a file did not load (often a wrong file name or a missing upload), say so on the page.
+  function loadProblem(msg) {
+    var b = document.createElement('p');
+    b.setAttribute('role', 'alert');
+    b.className = 'load-problem';
+    b.textContent = msg;
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+  var cs = window.getComputedStyle ? window.getComputedStyle(document.documentElement).getPropertyValue('--mast') : 'ok';
+  if (!cs || !cs.trim()) loadProblem('The style file did not load, so the page looks plain. Check that style.css is in the same folder as index.html and that the name is all lower case.');
+  if (!window.PSA) {
+    loadProblem('The calculation file did not load. Check that calc.js is in the same folder as index.html and that the name is all lower case.');
+    return;
+  }
+
   var PSA = window.PSA;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var $ = function (id) { return document.getElementById(id); };
@@ -381,6 +396,7 @@
   function renderVerdict(r) {
     var v = r.verdict;
     $('vbox').setAttribute('data-level', v.level);
+    $('hero').setAttribute('data-level', v.level);
     $('v-glyph').textContent = GLYPH[v.level] || '?';
     $('v-title').textContent = v.title;
     $('v-text').textContent = v.text;
