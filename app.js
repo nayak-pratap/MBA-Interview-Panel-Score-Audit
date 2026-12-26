@@ -317,6 +317,7 @@
       return;
     }
 
+    if (!settingsOK) { showEmpty('Correct the score scale before calculating results.'); return; }
     var parsed = PSA.parseData(text, { min: min === null ? undefined : min, max: max === null ? undefined : max });
     var errs = $('data-errs');
     errs.textContent = '';
@@ -340,7 +341,7 @@
     // shortlist size
     var N = null;
     var ns = $('n').value.trim();
-    var nCand = Object.keys(parsed.rows.reduce(function (o, r) { o[r.c] = 1; return o; }, {})).length;
+    var nCand = Object.keys(parsed.rows.reduce(function (o, r) { o[r.c] = 1; return o; }, Object.create(null))).length;
     if (ns === '') setErr('n', '');
     else if (!/^\d+$/.test(ns) || Number(ns) < 1) setErr('n', 'Enter a whole number, for example 3.');
     else if (Number(ns) >= nCand) setErr('n', 'Use a number below the number of candidates (' + nCand + ').');
@@ -361,7 +362,7 @@
     $('bar-verdict').textContent = hl.short;
     $('bar-value').textContent = hl.value;
     $('hero-main').textContent = hl.value;
-    $('hero-cap').textContent = (r.selection && r.selection.adjIn) ? 'shortlist places change' : '';
+    $('hero-cap').textContent = (r.selection && r.selection.adjIn && !r.selection.ambiguous) ? 'shortlist places change' : '';
     var hlines = $('hlines');
     hlines.textContent = '';
     hl.lines.forEach(function (l) { hlines.appendChild(el('li', '', l)); });
@@ -412,11 +413,12 @@
   function moveOf(r, c) {
     var sel = r.selection, b = r.barView;
     if (sel && sel.adjIn) {
+      if (sel.ambiguous) return null;
       if (sel.in.indexOf(c) !== -1) return 'in';
       if (sel.out.indexOf(c) !== -1) return 'out';
       return null;
     }
-    if (b) {
+    if (b && b.gain && b.lose) {
       if (b.gain.indexOf(c) !== -1) return 'in';
       if (b.lose.indexOf(c) !== -1) return 'out';
     }
@@ -449,7 +451,7 @@
     right.forEach(function (c, i) { posR[c] = i; });
 
     // shortlist cut-off
-    if (r.N && r.N < n) {
+    if (r.N && r.N < n && !(r.selection && r.selection.ambiguous)) {
       var yc = top + r.N * rowH;
       svg.appendChild(svgEl('line', { x1: pad, x2: W - pad, y1: yc, y2: yc, stroke: 'var(--ink2)', 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
     }
@@ -468,11 +470,11 @@
 
     left.forEach(function (c, i) {
       var mv = moveOf(r, c);
-      svg.appendChild(svgText({ x: xl - 10, y: y(i) + 4, 'text-anchor': 'end', 'class': mv === 'out' ? 'out-t' : '' }, (i + 1) + '  ' + shorten(r.candidates[c], 11)));
+      svg.appendChild(svgText({ x: xl - 10, y: y(i) + 4, 'text-anchor': 'end', 'class': mv === 'out' ? 'out-t' : '' }, r.rankRaw[c] + '  ' + shorten(r.candidates[c], 11)));
     });
     right.forEach(function (c, i) {
       var mv = moveOf(r, c);
-      svg.appendChild(svgText({ x: xr + 10, y: y(i) + 4, 'text-anchor': 'start', 'class': mv === 'in' ? 'in-t' : mv === 'out' ? 'out-t' : '' }, shorten(r.candidates[c], 11) + '  ' + (i + 1) + (mv === 'in' ? ' ▲' : mv === 'out' ? ' ▼' : '')));
+      svg.appendChild(svgText({ x: xr + 10, y: y(i) + 4, 'text-anchor': 'start', 'class': mv === 'in' ? 'in-t' : mv === 'out' ? 'out-t' : '' }, shorten(r.candidates[c], 11) + '  ' + r.rankAdj[c] + (mv === 'in' ? ' ▲' : mv === 'out' ? ' ▼' : '')));
     });
     host.appendChild(svg);
 
@@ -482,18 +484,18 @@
       lg.appendChild(el('span', 'k-in', '▲ moves onto the ' + (r.selection && r.selection.adjIn ? 'shortlist' : 'passing side')));
       lg.appendChild(el('span', 'k-out', '▼ drops off the ' + (r.selection && r.selection.adjIn ? 'shortlist' : 'passing side')));
     }
-    if (r.N && r.N < n) lg.appendChild(el('span', '', 'Dashed line: shortlist cut-off'));
+    if (r.N && r.N < n && !(r.selection && r.selection.ambiguous)) lg.appendChild(el('span', '', 'Dashed line: shortlist cut-off'));
     lg.hidden = !lg.childNodes.length;
 
-    if (r.selection && r.selection.rawTie) $('move-note').textContent = 'Some raw averages are tied at the cut-off, so the raw shortlist has more than ' + r.N + ' people. Everyone tied counts as on the raw shortlist.';
-    var moved = r.candidates.filter(function (_, c) { return posL[c] !== posR[c]; }).length;
+    if (r.selection && r.selection.ambiguous) $('move-note').textContent = 'A raw or adjusted tie crosses the cut-off. All tied candidates are shown as eligible; a fixed-size shortlist needs a tie-breaking rule.';
+    var moved = r.candidates.filter(function (_, c) { return r.rankRaw[c] !== r.rankAdj[c]; }).length;
     $('move-sum').textContent = moved === 0
       ? 'No candidate changes place when the scores are adjusted.'
       : moved + ' of ' + n + ' candidates change place when the scores are adjusted. The table below lists each rank, raw then adjusted.';
   }
 
   function fillLists(rows) {
-    var seenC = {}, seenI = {}, dc = $('dl-c'), di = $('dl-i');
+    var seenC = Object.create(null), seenI = Object.create(null), dc = $('dl-c'), di = $('dl-i');
     dc.textContent = ''; di.textContent = '';
     rows.forEach(function (x) {
       if (!seenC[x.c]) { seenC[x.c] = 1; var o = document.createElement('option'); o.value = x.c; dc.appendChild(o); }
@@ -517,14 +519,16 @@
     if (r.adjusted) headers.push('Adjusted (likely range)');
     headers.push(r.adjusted ? 'Rank' : 'Rank');
     if (hasChance) headers.push('In top ' + r.N);
-    if (hasStatus) headers.push('Shortlist');
-    if (r.adjusted) headers.push('Tied with');
+    if (r.pAbove) headers.push('Chance of passing');
+    if (hasStatus) headers.push(r.selection.ambiguous ? 'Cut-off eligibility' : 'Shortlist');
+    if (r.adjusted) headers.push('Not distinguishable from');
     var bold = [];
     var rows = order.map(function (c, i) {
       var row = [r.candidates[c], num(r.raw[c])];
       if (r.adjusted) row.push(r.lo[c] !== null ? num(r.adjusted[c]) + ' (' + num(r.lo[c]) + ' to ' + num(r.hi[c]) + ')' : num(r.adjusted[c]));
       row.push(r.adjusted ? r.rankRaw[c] + ' → ' + r.rankAdj[c] : String(r.rankRaw[c]));
       if (hasChance) row.push(pct(r.pTop[c]));
+      if (r.pAbove) row.push(pct(r.pAbove[c]));
       if (hasStatus) {
         var st = statusOf(r, c);
         row.push(st);
@@ -533,11 +537,11 @@
       if (r.adjusted) row.push(r.tiesWith ? (r.tiesWith[c].length ? r.tiesWith[c].length + (r.tiesWith[c].length === 1 ? ' other' : ' others') : 'No one') : (r.s === null ? '—' : 'Not shown'));
       return row;
     });
-    fillTable($('cand-table'), 'Candidates, best first. Raw is the simple average of the scores a candidate got. Adjusted is the score they would get from an average interviewer. Rank shows the place on raw, then on adjusted. Tied with counts the other candidates who are too close to tell apart.', headers, rows, bold);
+    fillTable($('cand-table'), 'Candidates, best first. Raw is the simple average of the scores a candidate got. Adjusted is the score they would get from an average interviewer. Rank shows the place on raw, then on adjusted. Not distinguishable from counts other candidates whose unadjusted pairwise tests do not reject a zero difference at the 5% level.', headers, rows, bold);
 
     var zrows = order.map(function (c) { return [r.candidates[c], r.z[c] === null ? '—' : num(r.z[c]), r.zMapped[c] === null ? '—' : num(r.zMapped[c]), r.rankZ[c] === null ? '—' : String(r.rankZ[c])]; });
     fillTable($('z-table'), 'Common-scale view: each ' + r.zBy + '\'s scores put on the same scale', ['Candidate', 'Average z-score', 'On a 0 to 10 scale', 'Rank'], zrows);
-    $('z-sub').textContent = 'Each ' + r.zBy + '\'s scores are moved to the same average and the same spread, then averaged for each candidate. The 0 to 10 score uses 5 + z × 10/6, a formula that a business school has published. It never changes the order. It works only if every ' + r.zBy + ' saw candidates of similar strength.' + (r.zUnusable ? ' ' + r.zUnusable + ' scores could not be used because the ' + r.zBy + ' gave everyone the same score or scored only one candidate.' : '');
+    $('z-sub').textContent = 'Each ' + r.zBy + '\'s scores are moved to the same average and the same spread, then averaged for each candidate. The 0 to 10 score uses 5 + z × 10/6, clipped to the 0–10 bounds. Clipping to 0–10 can merge distinct z-scores into ties; rank uses the unclipped z-score. It works only if every ' + r.zBy + ' saw candidates of similar strength.' + (r.zUnusable ? ' ' + r.zUnusable + ' scores could not be used because the ' + r.zBy + ' gave everyone the same score or scored only one candidate.' : '');
     var sub = r.adjusted
       ? 'Best adjusted score first. The adjusted score is what each candidate would get from an average interviewer.'
       : 'The scores cannot be adjusted, so only the raw average and the common-scale score are shown.';
@@ -552,20 +556,20 @@
     if (plotOK) {
       legend.appendChild(legendItem(false, r.lo[0] !== null ? 'Adjusted score and likely range' : 'Adjusted score'));
       legend.appendChild(legendItem(true, 'Raw average'));
-      if (r.N && r.N < Math.min(order.length, 40)) legend.appendChild(el('span', '', 'Dashed line across: shortlist cut-off'));
+      if (r.N && r.N < Math.min(order.length, 40) && !(r.selection && r.selection.adjTie)) legend.appendChild(el('span', '', 'Dashed line across: shortlist cut-off'));
       if (r.bar !== null) legend.appendChild(el('span', '', 'Dashed line up: pass mark ' + num(r.bar)));
       var shown = order.slice(0, 40);
       if (order.length > 40) $('c1-note').textContent = 'The chart shows the top 40 of ' + order.length + ' candidates. The table lists everyone.';
       var items = shown.map(function (c) {
         var tip = [r.candidates[c], 'Adjusted ' + num(r.adjusted[c]) + (r.lo[c] !== null ? ' (' + num(r.lo[c]) + ' to ' + num(r.hi[c]) + ')' : ''), 'Raw average ' + num(r.raw[c])];
         if (hasChance) tip.push('In the top ' + r.N + ' in ' + pct(r.pTop[c]) + ' of simulations');
-        if (r.pAbove) tip.push('Above the pass mark in ' + pct(r.pAbove[c]) + ' of trial runs');
+        if (r.pAbove) tip.push('Model-based chance at or above the pass mark: ' + pct(r.pAbove[c]));
         return { label: r.candidates[c], value: r.adjusted[c], lo: r.lo[c], hi: r.hi[c], raw: r.raw[c], tip: tip };
       });
       var vlines = r.bar !== null ? [{ x: r.bar, label: 'Pass mark ' + num(r.bar) }] : [];
       chart1.draw({
         items: items, xTitle: 'Score', zero: false, vlines: vlines,
-        cut: r.N && r.N < shown.length ? r.N : null, cutLabel: 'Shortlist cut-off'
+        cut: r.N && r.N < shown.length && !(r.selection && r.selection.adjTie) ? r.N : null, cutLabel: 'Shortlist cut-off'
       });
       $('c1-sum').textContent = 'Adjusted scores run from ' + num(r.adjusted[order[order.length - 1]]) + ' to ' + num(r.adjusted[order[0]]) + '. ' +
         'The best is ' + r.candidates[order[0]] + '.' + (r.lo[0] !== null ? ' Intervals are wide: see the table.' : '');
@@ -609,7 +613,7 @@
     var rows = r.fragility.map(function (f) {
       if (!f.available) return ['Without ' + f.dropped, 'Not available: it ' + f.why, '—'];
       var names = f.order.slice(0, 8).map(function (c) { return r.candidates[c]; }).join(', ') + (f.order.length > 8 ? ', …' : '');
-      return ['Without ' + f.dropped, names, f.sameShortlist === undefined ? '—' : (f.sameShortlist ? 'Same shortlist' : 'Shortlist changes')];
+      return ['Without ' + f.dropped, names, f.ambiguous ? 'Tied boundary' : f.sameShortlist === undefined ? '—' : (f.sameShortlist ? 'Same shortlist' : 'Shortlist changes')];
     });
     var bold = [];
     r.fragility.forEach(function (f, i) { if (f.available && f.sameShortlist === false) bold.push(i); });

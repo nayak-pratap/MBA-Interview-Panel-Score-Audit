@@ -216,8 +216,8 @@
       <summary>Method and limits</summary>
       <ul>
         <li>The adjusted score starts from this idea: a score is the candidate's own strength, plus how generous the interviewer is, plus some random variation. The adjusted score is what each candidate would get from an average interviewer. It works only when interviewers share candidates. The data check tests this.</li>
-        <li>The likely range is where the true score probably lies (95% confidence). With few scores the ranges are wide, and that is correct.</li>
-        <li>Two candidates are "too close to tell apart" when the gap between them could easily be chance (it is not significant at the 5% level).</li>
+        <li>The likely range is a 95% confidence interval for the model-adjusted candidate score, not a prediction interval for a future interview. With few scores the ranges are wide, and that is correct.</li>
+        <li>Two candidates are labelled too close to tell apart when the unadjusted two-sided pairwise test does not reject a zero difference at the 5% level. This does not establish equality; many comparisons increase false-positive risk.</li>
         <li>The percentages come from re-running the calculation 20,000 times with the uncertainty included (fewer times for very long lists). A fixed starting number means the same data always gives the same percentages.</li>
         <li>The common-scale view moves each interviewer's (or group's) scores to the same average and spread. It works only if every interviewer saw candidates of similar strength.</li>
         <li>The adjustment is fair only if candidates were given to interviewers without looking at how strong they are. If one interviewer saw the strongest candidates, they will look generous when they were just lucky.</li>
