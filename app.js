@@ -71,7 +71,7 @@
     var s = $(id).value.trim().replace(/−/g, '-');
     if (s === '') { setErr(id, blankOk ? '' : 'Enter a number.'); return blankOk ? { ok: true, v: null } : { ok: false }; }
     if (s.indexOf(',') !== -1) { setErr(id, 'Use a dot for decimals, for example 7.5 and not 7,5.'); return { ok: false }; }
-    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) { setErr(id, 'Enter a number, for example ' + what + '.'); return { ok: false }; }
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) || !Number.isFinite(Number(s))) { setErr(id, 'Enter a number, for example ' + what + '.'); return { ok: false }; }
     setErr(id, '');
     return { ok: true, v: Number(s) };
   }
@@ -165,7 +165,9 @@
     var svg = svgEl('svg', { width: w, height: h, viewBox: '0 0 ' + w + ' ' + h, 'aria-hidden': 'true', focusable: 'false' });
 
     var step = niceStep((x1 - x0) / 5), t0 = Math.ceil(x0 / step - 1e-9) * step;
-    for (var v = t0; v <= x1 + 1e-9; v += step) {
+    for (var tick = 0; tick < 20; tick++) {
+      var v = t0 + tick * step;
+      if (!Number.isFinite(v) || v > x1 + step * 1e-8) break;
       var x = sx(v);
       svg.appendChild(svgEl('line', { x1: x, x2: x, y1: m.t, y2: m.t + n * rowH, stroke: Math.abs(v) < 1e-9 && cfg.zero ? 'var(--base)' : 'var(--grid)', 'stroke-width': 1 }));
       var tl = svgEl('text', { x: x, y: m.t + n * rowH + 18, 'text-anchor': 'middle' });
@@ -215,7 +217,7 @@
     var hit = svgEl('rect', { x: 0, y: m.t, width: w, height: n * rowH, fill: 'transparent' });
     var fromPointer = function (e) {
       var box = svg.getBoundingClientRect();
-      var i = Math.floor((e.clientY - box.top - m.t) / rowH);
+      var i = Math.floor(((e.clientY - box.top) * h / box.height - m.t) / rowH);
       if (i >= 0 && i < n) self.showAt(i);
     };
     hit.addEventListener('pointermove', fromPointer);
@@ -272,7 +274,7 @@
 
   /* ---------- the page ---------- */
 
-  var last = { result: null };
+  var last = { result: null, source: 'example', revision: 0 };
   var timer = null;
   var copyTimer = null;
 
@@ -290,9 +292,24 @@
     return s;
   }
 
+  function setExports(enabled) {
+    ['print', 'copy', 'csv'].forEach(function (id) { $(id).disabled = !enabled; });
+  }
+
+  function setSource(state) {
+    last.source = state;
+    var source = $('source-state');
+    source.textContent = state === 'example' ? 'Synthetic example' : state === 'file' ? 'Imported file' : state === 'manual' ? 'Entered scores' : 'No data';
+    source.dataset.source = state;
+  }
+
   function showEmpty(msg) {
     $('empty').textContent = msg;
-    $('empty').hidden = false;
+    $('empty-wrap').hidden = false;
+    $('source-count').textContent = '';
+    $('bar').dataset.empty = 'true';
+    $('results').classList.remove('stale');
+    setExports(false);
     $('out').hidden = true;
     $('bar-verdict').textContent = 'Paste your scores';
     $('bar-value').textContent = '—';
@@ -326,7 +343,10 @@
       parsed.errors.forEach(function (e) { errs.appendChild(el('li', '', (e.line ? 'Line ' + e.line + ': ' : '') + e.msg)); });
       if (parsed.errorCount > parsed.errors.length) errs.appendChild(el('li', '', (parsed.errorCount - parsed.errors.length) + ' more problems. Fix these first.'));
       $('out').hidden = last.result === null;
-      $('empty').hidden = last.result !== null;
+      $('empty-wrap').hidden = last.result !== null;
+      $('bar').dataset.empty = last.result === null ? 'true' : 'false';
+      $('source-count').textContent = 'Check errors';
+      setExports(false);
       if (last.result === null) $('empty').textContent = 'Fix the rows listed on the left, and the results will appear here.';
       $('results').classList.add('stale');
       var sum = $('err-summary');
@@ -349,20 +369,28 @@
 
     $('results').classList.remove('stale');
     $('err-summary').hidden = true;
-    $('empty').hidden = true;
+    $('empty-wrap').hidden = true;
+    $('bar').dataset.empty = 'false';
     $('out').hidden = false;
     $('print-meta').textContent = 'Interview Panel Score Audit, ' + new Date().toISOString().slice(0, 10) + '. A person makes the decision. This is a second opinion on the scores, not a selection.';
 
     var r = PSA.analyse(parsed.rows, { N: N, bar: rbar.ok ? rbar.v : null, has: parsed.has });
     if (!r.ok) return;
     last.result = r;
+    setExports(!($('n').getAttribute('aria-invalid') === 'true') && rbar.ok);
+    $('source-count').textContent = r.n + ' scores';
+    $('metric-candidates').textContent = r.nc;
+    $('metric-interviewers').textContent = r.nr;
+    $('metric-scores').textContent = r.n;
+    $('metric-df').textContent = r.df;
     fillLists(parsed.rows);
 
     var hl = r.headline;
     $('bar-verdict').textContent = hl.short;
     $('bar-value').textContent = hl.value;
     $('hero-main').textContent = hl.value;
-    $('hero-cap').textContent = (r.selection && r.selection.adjIn && !r.selection.ambiguous) ? 'shortlist places change' : '';
+    $('hero-cap').textContent = (r.selection && r.selection.adjIn && !r.selection.ambiguous) ? 'shortlist places change' : (r.selection && r.selection.ambiguous) ? 'Tied cut-off' : r.barView && r.barView.lose ? 'candidates cross threshold' : 'Not available';
+    $('impact-label').textContent = r.selection && r.selection.adjIn ? 'Shortlist impact' : r.barView && r.barView.lose ? 'Pass-mark impact' : 'Decision impact';
     var hlines = $('hlines');
     hlines.textContent = '';
     hl.lines.forEach(function (l) { hlines.appendChild(el('li', '', l)); });
@@ -638,9 +666,16 @@
     timer = setTimeout(render, ms === undefined ? 180 : ms);
   }
 
-  ['data', 'n', 'hbar', 'smin', 'smax'].forEach(function (id) { $(id).addEventListener('input', function () { schedule(); }); });
+  ['data', 'n', 'hbar', 'smin', 'smax'].forEach(function (id) { $(id).addEventListener('input', function () {
+    last.revision++;
+    if (id === 'data') setSource($('data').value.trim() ? 'manual' : 'empty');
+    setExports(false); schedule();
+  }); });
 
   function loadExample() {
+    last.revision++;
+    setSource('example');
+    $('upload-err').textContent = '';
     $('data').value = PSA.EXAMPLE_TEXT;
     $('n').value = '3';
     $('hbar').value = '7.4';
@@ -648,8 +683,29 @@
     $('smax').value = '10';
     render();
   }
-  $('example').addEventListener('click', loadExample);
+  function canReplace() { return !($('data').value.trim() && last.source !== 'example') || window.confirm('Replace your current score data?'); }
+  function chooseExample() { if (canReplace()) loadExample(); }
+  $('example').addEventListener('click', chooseExample);
+  $('empty-example').addEventListener('click', chooseExample);
+  $('upload').addEventListener('click', function () { if (canReplace()) $('upload-file').click(); });
+  $('upload-file').addEventListener('change', async function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    var revision = ++last.revision;
+    if (file.size > 2 * 1024 * 1024) { $('upload-err').textContent = 'Choose a text file of 2 MB or less.'; return; }
+    try {
+      var content = await file.text();
+      if (revision !== last.revision) return;
+      $('upload-err').textContent = '';
+      $('data').value = content.replace(/^\uFEFF/, '');
+      setSource($('data').value.trim() ? 'file' : 'empty');
+      render();
+    } catch (err) { if (revision === last.revision) $('upload-err').textContent = 'Could not read the file. Paste the scores instead.'; }
+  });
   $('clear').addEventListener('click', function () {
+    if (!canReplace()) return;
+    last.revision++; setSource('empty'); $('upload-err').textContent = '';
     $('data').value = '';
     render();
     $('data').focus();
@@ -666,14 +722,30 @@
     else if (!i) msg = 'Enter an interviewer, for example I01.';
     else if (bad.test(c) || bad.test(i)) msg = 'Leave out quote marks and tabs in names.';
     else if (sc.indexOf(',') !== -1) msg = 'Use a dot for decimals, for example 7.5 and not 7,5.';
-    else if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(sc)) msg = 'Enter the score as a number, for example 7.';
+    else if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(sc) || !Number.isFinite(Number(sc))) msg = 'Enter the score as a finite number, for example 7.';
     $('add-err').textContent = msg;
     ['addc', 'addi', 'adds'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
     if (msg) { $(!c ? 'addc' : !i ? 'addi' : 'adds').setAttribute('aria-invalid', 'true'); return; }
     var t = $('data').value;
     if (t.trim() === '') t = 'candidate\tinterviewer\tscore\n';
-    else if (!/\n$/.test(t)) t += '\n';
-    $('data').value = t + c + '\t' + i + '\t' + sc + '\n';
+    var first = t.split(/\r?\n/).find(function (line) { return line.trim(); });
+    var delim = first.indexOf('\t') >= 0 ? '\t' : ',';
+    // Preserve the existing delimiter and header ordering; CSV quotes are allowed in columns.
+    var headings = first.split(delim).map(function (s) { return s.trim().replace(/^"|"$/g, '').toLowerCase(); });
+    var kinds = headings.map(function (k) {
+      return ['candidate','candidate id','candidate_id','id'].indexOf(k) >= 0 ? 'c' :
+        ['interviewer','rater','interviewer id','interviewer_id'].indexOf(k) >= 0 ? 'i' :
+        ['score','rating'].indexOf(k) >= 0 ? 's' : '';
+    });
+    var values = kinds.map(function (k) { return k === 'c' ? c : k === 'i' ? i : k === 's' ? sc : ''; });
+    if (!kinds.includes('c') || !kinds.includes('i') || !kinds.includes('s')) {
+      if (headings.length === 3 && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(headings[2])) values = [c,i,sc];
+      else { $('add-err').textContent = 'The existing header is not recognised. Paste a valid score sheet first.'; return; }
+    }
+    var encode = function (s) { return s.indexOf(delim) >= 0 ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    if (!/\n$/.test(t)) t += '\n';
+    last.revision++; setSource('manual');
+    $('data').value = t + values.map(encode).join(delim) + '\n';
     $('adds').value = '';
     render();
     $('addc').focus();
@@ -695,7 +767,7 @@
   });
 
   $('print').addEventListener('click', function () {
-    if (!last.result) { note('Fix the data first.'); return; }
+    if (!last.result || $('print').disabled) { note('Fix the data first.'); return; }
     window.print();
   });
 
@@ -724,12 +796,14 @@
   }
 
   $('copy').addEventListener('click', function () {
+    if ($('copy').disabled) return;
     var t = PSA.toText(last.result);
     if (!t) { note('Fix the data first.'); return; }
     copyText(t).then(function () { note('Copied as plain text.'); }, function () { note('Could not copy. Your browser blocked it.'); });
   });
 
   $('csv').addEventListener('click', function () {
+    if ($('csv').disabled) return;
     var t = PSA.toCSV(last.result);
     if (!t) { note('Fix the data first.'); return; }
     try {

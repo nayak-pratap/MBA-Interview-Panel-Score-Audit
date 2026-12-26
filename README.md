@@ -2,7 +2,7 @@
 
 An interview score depends partly on who did the interviewing. Paste your panel scores and see how much, and whether it changes who makes the shortlist.
 
-Runs entirely in the browser. Open `index.html`. Nothing is sent or saved. No build step, no dependencies.
+Runs entirely in the browser. Open `index.html`. Nothing is sent or saved. No build step, no dependencies. The responsive audit workspace supports local CSV/TSV import, pasted data and manual entry. Synthetic sample data is explicitly labelled; invalid edits disable report exports.
 
 ## What you get
 
@@ -37,7 +37,7 @@ Score = candidate + interviewer + noise, interviewer effects constrained to sum 
 
     npm test
 
-The dependency-free Node test suite checks 200 independently constructed dense OLS fits (coefficients, residual sum of squares, degrees of freedom, standard errors and contrasts), known t/F reference values, the bundled example, simulation probability mass, tied boundaries, degenerate and disconnected designs, allocation independence, and invariance properties. The previously referenced test and reference-generation files were not present in the repository snapshot; the supplied suite replaces that broken test command.
+The dependency-free Node test suite contains 13 test groups, including four UI event-wiring smoke tests. It checks 200 independently constructed dense OLS fits (coefficients, residual sum of squares, degrees of freedom, standard errors and contrasts), known t/F reference values, the bundled example, simulation probability mass, tied boundaries, degenerate and disconnected designs, allocation independence, and invariance properties. The previously referenced test and reference-generation files were not present in the repository snapshot; the supplied suite replaces that broken test command.
 
 ## Limits
 
