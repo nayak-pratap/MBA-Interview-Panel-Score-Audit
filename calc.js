@@ -105,7 +105,7 @@
   }
 
   function gammaDraw(a, rng, norm) {
-    if (a < 1) return gammaDraw(a + 1, rng, norm) * Math.pow(rng(), 1 / a);
+    if (a < 1) { var u; do { u = rng(); } while (u === 0); return gammaDraw(a + 1, rng, norm) * Math.pow(u, 1 / a); }
     var d = a - 1 / 3, c = 1 / Math.sqrt(9 * d);
     for (;;) {
       var x, v;
@@ -223,7 +223,7 @@
       }
     }
     var width = start === 1 ? head.length : 3;
-    var rows = [], seen = {}, screenOf = {};
+    var rows = [], seen = Object.create(null), screenOf = Object.create(null);
     var maxLen = LIMITS.name;
     for (var k = start; k < items.length; k++) {
       var no = items[k].no, f = split(items[k].text);
@@ -241,16 +241,17 @@
       else if (!NUM.test(sraw)) { fail(no, 'The score "' + f[col.score] + '" is not a number.'); bad = true; }
       else {
         y = Number(sraw);
-        if ((min !== undefined && y < min) || (max !== undefined && y > max)) { fail(no, 'The score ' + y + ' is outside the scale ' + min + ' to ' + max + '.'); bad = true; }
+        if (!Number.isFinite(y)) { fail(no, 'The score must be finite.'); bad = true; }
+        else if ((min !== undefined && y < min) || (max !== undefined && y > max)) { fail(no, 'The score ' + y + ' is outside the scale ' + min + ' to ' + max + '.'); bad = true; }
       }
       var screen = null;
       if (col.screen !== undefined && f[col.screen] !== '') {
         var sc = cleanNumber(f[col.screen]);
         if (!NUM.test(sc)) { fail(no, 'The screen score "' + f[col.screen] + '" is not a number.'); bad = true; }
-        else screen = Number(sc);
+        else { screen = Number(sc); if (!Number.isFinite(screen)) { fail(no, 'The screen score must be finite.'); bad = true; } }
       }
       if (bad) continue;
-      var key = c + '\u0001' + i;
+      var key = JSON.stringify([c, i]);
       if (seen[key] !== undefined) {
         fail(no, 'Interviewer ' + i + ' already scored ' + c + ' on line ' + seen[key] + '. Average multiple criteria first, so each interviewer appears once per candidate.');
         continue;
@@ -269,7 +270,7 @@
     }
     if (!rows.length && !errors.length) fail(0, 'There are no score rows under the header.');
     if (rows.length > LIMITS.rows) fail(0, 'This version reads up to ' + LIMITS.rows + ' scores.');
-    var cset = {}, iset = {};
+    var cset = Object.create(null), iset = Object.create(null);
     rows.forEach(function (r) { cset[r.c] = 1; iset[r.i] = 1; });
     if (Object.keys(cset).length > LIMITS.candidates) fail(0, 'This version reads up to ' + LIMITS.candidates + ' candidates.');
     if (Object.keys(iset).length > LIMITS.interviewers) fail(0, 'This version reads up to ' + LIMITS.interviewers + ' interviewers.');
@@ -282,7 +283,7 @@
   /* ---------- indexing ---------- */
 
   function indexRows(rows) {
-    var cands = [], ints = [], cmap = {}, imap = {};
+    var cands = [], ints = [], cmap = Object.create(null), imap = Object.create(null);
     var ci = [], ri = [], y = [];
     rows.forEach(function (r) {
       if (cmap[r.c] === undefined) { cmap[r.c] = cands.length; cands.push(r.c); }
@@ -359,20 +360,23 @@
       for (k = 0; k < m; k++) w += W[c][k] * rfree[k];
       a[c] = ybar[c] - w;
     }
-    var sse = 0;
+    var sse = 0, withinScale = 0;
     for (i = 0; i < n; i++) {
       c = ix.ci[i];
       zrow(ix.ri[i], z);
       var fit = 0;
       for (j = 0; j < m; j++) fit += (z[j] - W[c][j]) * rfree[j];
       var e = (ix.y[i] - ybar[c]) - fit;
+      withinScale = Math.max(withinScale, Math.abs(ix.y[i] - ybar[c]));
       sse += e * e;
     }
     var p = nc + m, df = n - p;
-    var s2 = df >= 1 ? sse / df : null;
+    // A numerically exact fit cannot establish a positive noise variance.
+    var exact = df >= 1 && sse <= n * Math.pow(1e-12 * withinScale, 2);
+    var s2 = df >= 1 && !exact ? sse / df : null;
     var sumInv = 0;
     for (j = 0; j < m; j++) for (k = 0; k < m; k++) sumInv += Qinv[j][k];
-    return { singular: false, a: a, r: r, W: W, Qinv: Qinv, cnt: cnt, ybar: ybar, sse: sse, df: df, p: p, s2: s2, m: m, sumInv: sumInv };
+    return { singular: false, a: a, r: r, W: W, Qinv: Qinv, cnt: cnt, ybar: ybar, sse: sse, df: df, p: p, s2: s2, exact: exact, m: m, sumInv: sumInv };
   }
 
   function candSE(fit, c) {
@@ -381,6 +385,7 @@
   }
 
   function pairSE(fit, c, d) {
+    if (c === d) return 0;
     var v = 1 / fit.cnt[c] + 1 / fit.cnt[d];
     if (fit.m > 0) {
       var diff = new Float64Array(fit.m);
@@ -390,9 +395,9 @@
     return Math.sqrt(fit.s2 * v);
   }
 
-  // Two-sided p-value for a gap. A zero standard error (the scores fit the model exactly) means any gap is certain and no gap is zero.
+  // Two-sided p-value for a gap; exact-fit inference is suppressed upstream.
   function gapP(diff, se, df) {
-    if (!(se > 1e-12)) return Math.abs(diff) < 1e-9 ? 1 : 0;
+    if (se === 0) return diff === 0 ? 1 : 0;
     return tTwoSidedP(diff / se, df);
   }
 
@@ -412,32 +417,32 @@
     for (var i = 0; i < v.length; i++) s += (v[i] - m) * (v[i] - m);
     return Math.sqrt(s / (v.length - 1));
   }
-  // Competition ranking: 1, 2, 2, 4. NaN values get null.
+  // Competition ranks use a consistent, anchored numerical tie group.
   function rankDesc(vals) {
-    return vals.map(function (v, i) {
-      if (v === null || v === undefined || isNaN(v)) return null;
-      var r = 1;
-      for (var j = 0; j < vals.length; j++) {
-        if (j !== i && vals[j] !== null && !isNaN(vals[j]) && vals[j] > v + EPS) r += 1;
-      }
-      return r;
+    var ranks = vals.map(function () { return null; });
+    var order = vals.map(function (_, i) { return i; }).filter(function (i) { return Number.isFinite(vals[i]); });
+    order.sort(function (a, b) { return vals[b] - vals[a]; });
+    var anchor, rank;
+    order.forEach(function (i, pos) {
+      if (pos === 0 || anchor - vals[i] > EPS) { anchor = vals[i]; rank = pos + 1; }
+      ranks[i] = rank;
     });
+    return ranks;
   }
-  // Names in the top N by value, keeping everyone tied with the Nth value.
+  // Include all candidates tied across the Nth-place boundary.
   function topSet(vals, N) {
-    var ok = vals.filter(function (v) { return v !== null && !isNaN(v); }).sort(function (a, b) { return b - a; });
-    if (N < 1 || N > ok.length) return { set: [], tie: 0 };
-    var cut = ok[N - 1], set = [], tied = 0;
-    vals.forEach(function (v, i) {
-      if (v !== null && !isNaN(v) && v >= cut - EPS) { set.push(i); if (Math.abs(v - cut) <= EPS) tied += 1; }
-    });
-    var above = set.length - tied;
-    return { set: set, tie: tied > N - above ? tied : 0, size: set.length };
+    var ranks = rankDesc(vals);
+    if (!Number.isInteger(N) || N < 1 || N > ranks.filter(function (v) { return v !== null; }).length) return { set: [], tie: 0, size: 0 };
+    var set = [];
+    ranks.forEach(function (r, i) { if (r !== null && r <= N) set.push(i); });
+    var boundary = Math.max.apply(null, set.map(function (i) { return ranks[i]; }));
+    return { set: set, tie: set.length > N ? set.filter(function (i) { return ranks[i] === boundary; }).length : 0, size: set.length };
   }
 
   /* ---------- design check ---------- */
 
   function anova(groups) {
+    groups = groups.filter(function (g) { return g.length > 0; });
     var k = groups.length, N = 0, all = [];
     groups.forEach(function (g) { N += g.length; all = all.concat(g); });
     if (k < 2 || N - k < 1) return null;
@@ -447,7 +452,7 @@
       ssb += g.length * (m - gm) * (m - gm);
       g.forEach(function (x) { ssw += (x - m) * (x - m); });
     });
-    if (ssw <= 0) return { F: Infinity, p: ssb > 0 ? 0 : 1, k: k, N: N };
+    if (ssw <= 0) return ssb > 0 ? { F: Infinity, p: 0, k: k, N: N } : null;
     var F = (ssb / (k - 1)) / (ssw / (N - k));
     return { F: F, p: fUpperP(F, k - 1, N - k), k: k, N: N };
   }
@@ -462,10 +467,10 @@
         comps.slice(0, 4).map(function (g) { return 'interviewers ' + g.slice(0, 5).join(', ') + (g.length > 5 ? ' and more' : ''); }).join('; ') +
         '). Scores from different groups cannot be compared. Add some candidates who were interviewed by more than one group.');
     }
-    var p = ix.nc + ix.nr - 1, df = ix.n - p;
+    var p = ix.nc + ix.nr - comps.length, df = ix.n - p;
     if (linked) {
       if (df < 1) add('warn', 'df', 'There are too few scores to tell how much scores vary by chance, so no ranges or chances are shown. Each candidate needs more than one score, and interviewers need to share candidates.');
-      else if (fit && fit.s2 !== null && fit.s2 < 1e-12) add('warn', 'exact', 'The scores fit the model perfectly, which usually means there is too little data. The ranges and chances are too confident, so be careful with them.');
+      else if (fit && fit.exact) add('warn', 'exact', 'The scores fit the model exactly (within numerical precision). A positive noise variance cannot be estimated, so ranges, chances and significance comparisons are not shown.');
       else if (df < 5) add('warn', 'df', 'There is very little data left to measure chance variation in the scores (' + df + ' spare data point' + (df === 1 ? '' : 's') + '), so the ranges are wide. That is expected, not a fault.');
     }
     var perInt = {}, perCand = new Array(ix.nc).fill(0), spread = {};
@@ -482,35 +487,32 @@
     for (r = 0; r < ix.nr; r++) { var s = sd(perInt[r]); if (s !== null && s < 1e-12) flat.push(ix.ints[r]); }
     if (flat.length) add('info', 'flat', (flat.length === 1 ? 'Interviewer ' : 'Interviewers ') + flat.slice(0, 5).join(', ') + ' gave every candidate the same score, so the common-scale view cannot use ' + 'their scores.');
     if (ix.nr === 1) add('info', 'one', 'There is only one interviewer, so there is nothing to compare. The adjusted score is the same as the raw average.');
-    add('info', 'allocation', 'This adjustment is fair only if candidates were given to interviewers without looking at how strong they are. In hiring, interviewers are often picked by who is free, how senior they are or what they know, which breaks this rule.');
+    add('info', 'allocation', 'The additive model estimates interviewer differences from shared candidates. Nonrandom assignment, interviewer–candidate interactions, different rounds or rubrics, and correlated errors can invalidate the interpretation. An allocation test cannot establish fairness.');
 
     var allocation = null;
     if (has && has.screen) {
-      var screenOf = {};
-      rows.forEach(function (rw) { if (rw.screen !== null) screenOf[rw.c] = rw.screen; });
-      var loopOf = {}, ok = has.loop;
-      if (ok) {
-        rows.forEach(function (rw) {
-          if (rw.loop === null || rw.loop === '') { ok = false; return; }
-          if (loopOf[rw.c] !== undefined && loopOf[rw.c] !== rw.loop) ok = false;
-          loopOf[rw.c] = rw.loop;
-        });
-      }
-      var groups = {}, approx = false;
-      if (ok) {
-        Object.keys(loopOf).forEach(function (c) { if (screenOf[c] !== undefined) (groups[loopOf[c]] = groups[loopOf[c]] || []).push(screenOf[c]); });
+      var screenOf = Object.create(null), loopOf = Object.create(null), intOf = Object.create(null);
+      var loopOK = has.loop, intOK = true;
+      rows.forEach(function (rw) {
+        if (rw.screen !== null && rw.screen !== undefined) screenOf[rw.c] = rw.screen;
+        if (!rw.loop || (loopOf[rw.c] !== undefined && loopOf[rw.c] !== rw.loop)) loopOK = false;
+        loopOf[rw.c] = rw.loop;
+        if (intOf[rw.c] !== undefined && intOf[rw.c] !== rw.i) intOK = false;
+        intOf[rw.c] = rw.i;
+      });
+      var groups = Object.create(null), by = loopOK ? 'loop' : 'interviewer';
+      if (loopOK || intOK) {
+        var assignment = loopOK ? loopOf : intOf;
+        Object.keys(screenOf).forEach(function (c) { var g = assignment[c]; (groups[g] = groups[g] || []).push(screenOf[c]); });
+        var res = anova(Object.keys(groups).map(function (k) { return groups[k]; }));
+        if (res) {
+          allocation = { p: res.p, groups: res.k, approximate: false, by: by };
+          var label = by === 'loop' ? 'loops' : 'interviewers';
+          if (res.p >= 0.05) add('info', 'alloc-test', 'No statistically significant difference was detected in mean pre-interview scores across ' + label + ' (p = ' + res.p.toFixed(2) + '). This does not establish fair assignment.');
+          else add('warn', 'alloc-test', 'Mean pre-interview scores differ across ' + label + ' (p ' + (res.p < 0.001 ? '< 0.001' : '= ' + res.p.toFixed(3)) + '). Interpret the adjustment cautiously.');
+        } else add('info', 'alloc-test', 'Pre-interview ANOVA is unavailable: insufficient groups or residual variation.');
       } else {
-        approx = true;
-        rows.forEach(function (rw) { if (rw.screen !== null) (groups[rw.i] = groups[rw.i] || []).push(rw.screen); });
-      }
-      var res = anova(Object.keys(groups).map(function (k) { return groups[k]; }));
-      if (res) {
-        allocation = { p: res.p, groups: res.k, approximate: approx, by: ok ? 'loop' : 'interviewer' };
-        var tail = approx ? ' (approximate, because candidates seen by several interviewers count more than once)' : '';
-        if (res.p >= 0.05) add('info', 'alloc-test', 'Pre-interview scores look similar across ' + (ok ? 'loops' : 'interviewers') + ' (p = ' + res.p.toFixed(2) + ')' + tail + '. That fits fair assignment, but it does not prove it.');
-        else add('warn', 'alloc-test', (ok ? 'Loops' : 'Interviewers') + ' differ in average pre-interview score (p = ' + (res.p < 0.001 ? '<0.001' : res.p.toFixed(3)) + ')' + tail + '. The candidates may really differ in strength, so be careful with the adjustment.');
-      } else {
-        add('info', 'alloc-test', 'The pre-interview scores could not be compared across ' + (ok ? 'loops' : 'interviewers') + ' because there are not enough groups or scores.');
+        add('info', 'alloc-test', 'Pre-interview ANOVA is not reported: candidates appear in overlapping interviewer groups and no exclusive loop assignment is available. Ordinary one-way ANOVA would incorrectly treat repeated candidates as independent.');
       }
     }
     return { items: items, linked: linked, components: comps.length, df: df, p: p, allocation: allocation };
@@ -519,7 +521,8 @@
   /* ---------- the analysis ---------- */
 
   function standardised(rows, ix, has) {
-    var groups = {}, key = function (rw) { return has && has.loop && rw.loop ? 'L:' + rw.loop : 'I:' + rw.i; };
+    var useLoop = has && has.loop && rows.every(function (rw) { return !!rw.loop; });
+    var groups = Object.create(null), key = function (rw) { return useLoop ? 'L:' + rw.loop : 'I:' + rw.i; };
     rows.forEach(function (rw) { (groups[key(rw)] = groups[key(rw)] || []).push(rw.y); });
     var stats = {};
     Object.keys(groups).forEach(function (k) {
@@ -535,7 +538,7 @@
     });
     var z = zs.map(function (a) { return a.length ? mean(a) : null; });
     var mapped = z.map(function (v) { return v === null ? null : Math.min(10, Math.max(0, 5 + v * 10 / 6)); });
-    return { z: z, mapped: mapped, by: has && has.loop ? 'loop' : 'interviewer', unusable: unusable };
+    return { z: z, mapped: mapped, by: useLoop ? 'loop' : 'interviewer', unusable: unusable };
   }
 
   function simulate(fit, ix, opt) {
@@ -563,7 +566,10 @@
       if (doTop) {
         sorted.set(draw); sorted.sort();
         var cut = sorted[nc - N];
-        for (c = 0; c < nc; c++) if (draw[c] >= cut) pTop[c] += 1;
+        // Share the remaining slots among exact ties, preserving sum(pTop) = N.
+        var above = 0, tied = 0;
+        for (c = 0; c < nc; c++) { if (draw[c] > cut) above++; else if (draw[c] === cut) tied++; }
+        for (c = 0; c < nc; c++) { if (draw[c] > cut) pTop[c] += 1; else if (draw[c] === cut) pTop[c] += (N - above) / tied; }
       }
       if (doBar) for (c = 0; c < nc; c++) if (draw[c] > bar) pAbove[c] += 1;
     }
@@ -600,7 +606,8 @@
     out.linked = !!fit;
     out.df = out.design.df;
 
-    var N = opt.N, bar = (opt.bar === undefined || opt.bar === null || isNaN(opt.bar)) ? null : opt.bar;
+    var N = Number.isInteger(opt.N) && opt.N >= 1 && opt.N <= ix.nc ? opt.N : null;
+    var bar = Number.isFinite(opt.bar) ? opt.bar : null;
     out.N = N; out.bar = bar;
 
     if (fit) {
@@ -608,6 +615,7 @@
       out.adjusted = fit.a.slice();
       out.rankAdj = rankDesc(fit.a);
       out.s = fit.s2 !== null ? Math.sqrt(fit.s2) : null;
+      out.exact = fit.exact;
       out.tCrit = tcrit;
       out.se = fit.a.map(function (_, c) { return candSE(fit, c); });
       out.lo = out.se.map(function (s, c) { return s === null ? null : fit.a[c] - tcrit * s; });
@@ -615,7 +623,7 @@
       out.compare = function (a, b) {
         if (fit.s2 === null) return null;
         var se = pairSE(fit, a, b), diff = fit.a[a] - fit.a[b];
-        return { diff: diff, se: se, t: se > 1e-12 ? diff / se : (Math.abs(diff) < 1e-9 ? 0 : Infinity), p: gapP(diff, se, fit.df) };
+        return { diff: diff, se: se, t: se > 0 ? diff / se : (diff === 0 ? 0 : Math.sign(diff) * Infinity), p: gapP(diff, se, fit.df) };
       };
       out.leniency = fit.r.map(function (v, j) {
         var s = raterSE(fit, j);
@@ -636,11 +644,16 @@
       // chances by simulation
       out.pTop = null; out.pAbove = null;
       if (fit.s2 !== null) {
-        var draws = opt.draws || Math.min(20000, Math.max(2000, Math.floor(2e6 / ix.nc)));
-        var sim = simulate(fit, ix, { draws: draws, seed: opt.seed === undefined ? 20261021 : opt.seed, N: N, bar: bar });
-        out.draws = draws;
-        if (N >= 1 && N <= ix.nc) out.pTop = sim.pTop;
-        if (bar !== null) out.pAbove = sim.pAbove;
+        if (N !== null) {
+          var draws = Number.isInteger(opt.draws) && opt.draws > 0 ? opt.draws : Math.min(20000, Math.max(2000, Math.floor(2e6 / ix.nc)));
+          var sim = simulate(fit, ix, { draws: draws, seed: opt.seed === undefined ? 20261021 : opt.seed, N: N, bar: null });
+          out.draws = draws;
+          out.pTop = sim.pTop;
+        }
+        if (bar !== null) out.pAbove = fit.a.map(function (a, c) {
+          var t = (a - bar) / out.se[c], half = tTwoSidedP(t, fit.df) / 2;
+          return t >= 0 ? 1 - half : half;
+        });
       }
       out.spread = {
         lenientRange: Math.max.apply(null, fit.r) - Math.min.apply(null, fit.r),
@@ -672,14 +685,15 @@
         sel.adjIn = at.set; sel.adjTie = at.tie;
         sel.out = rt.set.filter(function (c) { return at.set.indexOf(c) === -1; });
         sel.in = at.set.filter(function (c) { return rt.set.indexOf(c) === -1; });
-        sel.changed = sel.out.length;
+        sel.ambiguous = !!(rt.tie || at.tie);
+        sel.changed = sel.ambiguous ? null : sel.out.length;
       }
       out.selection = sel;
     }
     if (bar !== null) {
       var rawPass = [], adjPass = [];
-      raw.forEach(function (v, c) { if (v >= bar - EPS) rawPass.push(c); });
-      if (adjVals) adjVals.forEach(function (v, c) { if (v >= bar - EPS) adjPass.push(c); });
+      raw.forEach(function (v, c) { if (v >= bar) rawPass.push(c); });
+      if (adjVals) adjVals.forEach(function (v, c) { if (v >= bar) adjPass.push(c); });
       out.barView = { bar: bar, rawPass: rawPass, adjPass: adjVals ? adjPass : null };
       if (adjVals) {
         out.barView.lose = rawPass.filter(function (c) { return adjPass.indexOf(c) === -1; });
@@ -698,14 +712,15 @@
         var f2 = fitLinked(six);
         if (f2.singular) return { dropped: name, available: false, why: 'leaves the remaining scores unlinked' };
         if (f2.df < 1) return { dropped: name, available: false, why: 'leaves too little data to estimate noise' };
-        var map = {};
+        var map = Object.create(null);
         six.cands.forEach(function (cn, k) { map[cn] = f2.a[k]; });
         var vals = ix.cands.map(function (cn) { return map[cn]; });
         var order = ix.cands.map(function (cn, k) { return k; }).sort(function (a, b) { return vals[b] - vals[a]; });
         var res = { dropped: name, available: true, order: order, df: f2.df };
         if (N >= 1 && N < ix.nc && adjVals) {
           var t2 = topSet(vals, N), base = topSet(adjVals, N);
-          res.sameShortlist = t2.set.length === base.set.length && t2.set.every(function (c) { return base.set.indexOf(c) !== -1; });
+          res.ambiguous = !!(t2.tie || base.tie);
+          res.sameShortlist = res.ambiguous ? null : t2.set.length === base.set.length && t2.set.every(function (c) { return base.set.indexOf(c) !== -1; });
         }
         return res;
       });
@@ -714,7 +729,7 @@
     // scores by round
     out.byRound = null;
     if (has.round) {
-      var rounds = {};
+      var rounds = Object.create(null);
       rows.forEach(function (rw) { if (rw.round !== null && rw.round !== '') (rounds[rw.round] = rounds[rw.round] || []).push(rw.y); });
       var names = Object.keys(rounds);
       if (names.length) out.byRound = names.map(function (k) { return { round: k, n: rounds[k].length, mean: mean(rounds[k]), sd: sd(rounds[k]) }; });
@@ -735,14 +750,17 @@
     if (!out.linked) { v.text = 'The groups of interviewers share no candidates, so their scores cannot be compared.'; return v; }
     var sel = out.selection, b = out.barView;
     var thin = out.df < 5 || out.s === null;
+    if (out.exact) { v.level = 'check'; v.title = 'Check before you decide'; v.text = 'The model fits exactly, so the uncertainty cannot be estimated reliably. Review the scores before relying on the adjusted result.'; return v; }
+    if (out.nr === 1) { v.text = 'Only one interviewer is represented; interviewer effects cannot be compared.'; return v; }
     if (sel && sel.adjIn) {
-      var fragile = (out.fragility || []).some(function (f) { return f.available && f.sameShortlist === false; });
+      if (sel.ambiguous) { v.level = 'check'; v.title = 'Check before you decide'; v.text = 'A tie crosses the shortlist boundary. No unique shortlist or swap count exists without a tie-breaking rule.'; return v; }
+      var fragile = (out.fragility || []).some(function (f) { return f.available && (f.sameShortlist === false || f.ambiguous); });
       if (sel.changed === 0 && !fragile) {
         v.level = 'steady'; v.title = 'Looks steady';
         v.text = 'The same people make the shortlist whether or not the scores are adjusted.' + (thin ? ' The data is thin, so this is only a weak sign.' : '');
       } else if (sel.changed === 0) {
         v.level = 'check'; v.title = 'Check before you decide';
-        v.text = 'The shortlist stays the same, but it changes if one interviewer is left out.';
+        v.text = 'The shortlist stays the same, but changes or becomes ambiguous if one interviewer is left out.';
       } else {
         var half = sel.changed * 2 >= sel.rawIn.length;
         v.level = half ? 'risky' : 'check';
@@ -780,8 +798,9 @@
     }
     var v = out.verdict, sel = out.selection, b = out.barView;
     var swapped = [];
-    if (sel && sel.adjIn) swapped = sel.out.concat(sel.in);
+    if (sel && sel.adjIn && !sel.ambiguous) swapped = sel.out.concat(sel.in);
     else if (b) swapped = b.lose.concat(b.gain);
+    if (sel && sel.ambiguous) steps.push('Resolve the tied shortlist boundary using a documented, independent tie-breaking rule.');
     if (v.level !== 'steady' && swapped.length) {
       var names = swapped.slice(0, 5).map(function (c) { return out.candidates[c]; }).join(', ') + (swapped.length > 5 ? ' and others' : '');
       steps.push('Before you decide, ask a second interviewer to meet ' + names + '. Their places depend on who interviewed them.');
@@ -821,8 +840,11 @@
     }
     var sel = out.selection;
     if (sel && sel.adjIn) {
-      h.value = sel.changed + ' of ' + sel.rawIn.length;
-      if (sel.changed === 0) {
+      h.value = sel.ambiguous ? '—' : sel.changed + ' of ' + sel.N;
+      if (sel.ambiguous) {
+        h.short = 'Shortlist boundary is tied';
+        h.lines.push('At N = ' + sel.N + ', the raw eligible set contains ' + sel.rawIn.length + ' candidates and the adjusted eligible set contains ' + sel.adjIn.length + '. No unique swap count can be reported without a tie-breaking rule.');
+      } else if (sel.changed === 0) {
         h.short = 'The same ' + sel.rawIn.length + ' are on the shortlist either way';
         h.lines.push('With a shortlist of ' + sel.N + ', the same people are on it whether you use raw or adjusted scores.');
       } else {
@@ -837,7 +859,8 @@
         h.lines.push('Would move onto the shortlist: ' + part(sel.in));
         if (out.pTop) h.lines.push('The data cannot be sure about every swap. Look at the percentages, not just the names.');
       }
-      if (sel.rawTie) h.lines.push('Raw averages are tied for the last place, so ' + sel.rawTie + ' candidates share it.');
+      if (sel.rawTie) h.lines.push('Raw averages are tied across the boundary: ' + sel.rawTie + ' candidates share the cut-off rank.');
+      if (sel.adjTie) h.lines.push('Adjusted scores are tied across the boundary: ' + sel.adjTie + ' candidates share the cut-off rank.');
     } else if (out.bar !== null && out.barView && out.barView.lose) {
       var bv = out.barView;
       h.value = (bv.lose.length + bv.gain.length) + '';
@@ -851,10 +874,10 @@
       if (b.lose.length + b.gain.length === 0) h.lines.push('With a pass mark of ' + out.bar + ', the same people pass whether you use raw or adjusted scores.');
       else {
         h.lines.push('With a pass mark of ' + out.bar + ', the raw average passes ' + (b.rawPass.length ? nameList(out, b.rawPass) : 'no one') + ' and the adjusted score passes ' + (b.adjPass.length ? nameList(out, b.adjPass) : 'no one') + '.');
-        if (out.pAbove) h.lines.push('Chance each person is truly above the pass mark: ' + b.rawPass.concat(b.adjPass.filter(function (c) { return b.rawPass.indexOf(c) === -1; })).map(function (c) { return out.candidates[c] + ' ' + pct0(out.pAbove[c]); }).join(', ') + '.');
+        if (out.pAbove) h.lines.push('Model-based probability of reaching the pass mark: ' + b.rawPass.concat(b.adjPass.filter(function (c) { return b.rawPass.indexOf(c) === -1; })).map(function (c) { return out.candidates[c] + ' ' + pct0(out.pAbove[c]); }).join(', ') + '.');
       }
     }
-    if (out.s === null) h.lines.push('There are too few scores to measure chance variation, so no ranges or chances are shown.');
+    if (out.s === null) h.lines.push(out.exact ? 'The model fits exactly; a positive noise variance cannot be estimated, so no ranges or chances are shown.' : 'There are too few scores to measure chance variation, so no ranges or chances are shown.');
     return h;
   }
 

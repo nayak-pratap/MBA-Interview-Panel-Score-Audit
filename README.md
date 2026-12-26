@@ -31,23 +31,17 @@ Use candidate IDs, not names. Limits: 5,000 rows, 1,000 candidates, 60 interview
 
 ## Method
 
-Score = candidate + interviewer + noise, interviewer effects constrained to sum to zero. Adjusted score is what a candidate would get from an average interviewer. Intervals use the t distribution with the degrees of freedom left after fitting; with few scores they are wide. Chances come from 20,000 seeded simulations that include the estimation uncertainty. Every formula, with a hand-checkable example: `docs/STATISTICS.md`. Full design: `docs/SPEC.md`.
+Score = candidate + interviewer + noise, interviewer effects constrained to sum to zero. Adjusted score is what a candidate would get from an average interviewer. Intervals use the t distribution with residual degrees of freedom. Top-N probabilities use 2,000–20,000 seeded draws of the joint parameter distribution by default; pass-mark probabilities use the analytic marginal t distribution. These are model-conditional probabilities under the usual Gaussian errors and noninformative prior interpretation, not guaranteed selection outcomes. Exact or saturated fits do not report uncertainty. A shortlist cut-off tie retains all tied candidates as eligible and suppresses any unique swap count. See [mathematical audit](docs/MATHEMATICAL_AUDIT.md).
 
 ## Verification
 
-    npm install
-    npm test        # 66 tests
-    npm run reference
+    npm test
 
-- Engine compared with statsmodels (240 random designs), special functions with scipy.
-- Top-N chances compared with an independent 200,000-draw simulation.
-- 95% intervals cover 94.8 to 95.2% in simulation.
-- Property tests (row order, renaming, shifts, scale, balanced design equals raw order).
-- Mutation checks on the engine: each deliberate bug tried was caught by the tests.
+The dependency-free Node test suite checks 200 independently constructed dense OLS fits (coefficients, residual sum of squares, degrees of freedom, standard errors and contrasts), known t/F reference values, the bundled example, simulation probability mass, tied boundaries, degenerate and disconnected designs, allocation independence, and invariance properties. The previously referenced test and reference-generation files were not present in the repository snapshot; the supplied suite replaces that broken test command.
 
 ## Limits
 
-- Valid only if candidates were assigned to interviewers without regard to strength. If the strongest candidates went to one interviewer, that interviewer will look generous.
+- The linked additive model identifies interviewer differences using within-candidate comparisons. Interpretation requires a shared score rubric, additive effects, and independent errors with common variance; nonrandom allocation, interviewer-candidate interaction, round effects, and selection can undermine that interpretation. An ordinary allocation ANOVA is only reported for mutually exclusive groups; a non-significant result does not prove fair assignment.
 - Removes interviewer leniency. Does not remove bias against a group.
 - Scores are treated as equal steps; each interviewer appears once per candidate.
 - Examples are synthetic. Educational and reference use. A person makes the decision; this tool does not select or reject anyone.
